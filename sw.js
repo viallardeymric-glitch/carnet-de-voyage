@@ -1,5 +1,5 @@
 // Service worker : l'app fonctionne hors-ligne (fichiers de l'app + fonds de carte déjà vus).
-const VERSION = 'cdv-v6.0';
+const VERSION = 'cdv-v6.0.1';
 const SHELL = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css',
   'icons/apple-touch-icon.png', 'icons/icon-192.png',
@@ -25,8 +25,11 @@ const MAX_TILES = 9000;
 self.addEventListener('install', (e) => {
   e.waitUntil(
     caches.open(VERSION).then(async (c) => {
-      await c.addAll(SHELL);
-      await c.addAll(LAZY).catch(() => {});
+      // cache: 'reload' : on ignore le cache HTTP du navigateur (GitHub Pages le garde 10 min),
+      // sinon la nouvelle version rangerait d'anciens fichiers.
+      const fresh = (u) => new Request(u, { cache: 'reload' });
+      await c.addAll(SHELL.map(fresh));
+      await c.addAll(LAZY.map(fresh)).catch(() => {});
     }).then(() => self.skipWaiting())
   );
 });
@@ -97,7 +100,7 @@ self.addEventListener('fetch', (e) => {
   // Fichiers de l'app : réseau d'abord (mises à jour), cache si hors-ligne.
   if (url.origin === location.origin) {
     e.respondWith(
-      fetch(e.request)
+      fetch(e.request, { cache: 'no-cache' }) // revalide auprès du serveur : une mise à jour arrive tout de suite
         .then((res) => {
           if (res.ok) caches.open(VERSION).then((c) => c.put(e.request, res.clone()));
           return res;
