@@ -129,10 +129,6 @@ label.lbl { display: block; font-size: 13px; font-weight: 600; color: var(--mute
 .sheet .opt { display: block; width: 100%; text-align: left; background: none; border: 0; border-bottom: 1px solid var(--border); padding: 14px 4px; font-size: 16px; color: var(--primary); font-weight: 600; cursor: pointer; }
 .sheet .opt.danger { color: var(--danger); }
 .sheet .opt.cancel { color: var(--muted); border: 0; text-align: center; }
-.viewer { position: fixed; inset: 0; background: #fff; z-index: 2100; display: flex; flex-direction: column; padding: var(--safe-top) 0 var(--safe-bottom); }
-.viewer .zone { flex: 1; overflow: auto; display: flex; align-items: center; justify-content: center; }
-.viewer img { max-width: 100%; max-height: 100%; }
-.viewer iframe { width: 100%; height: 100%; border: 0; }
 .toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(var(--tabbar-h) + var(--safe-bottom) + 14px); background: #111c; color: #fff; padding: 10px 16px; border-radius: 20px; z-index: 3000; font-size: 14px; max-width: 90%; text-align: center; }
 .spinner { width: 26px; height: 26px; border: 3px solid var(--border); border-top-color: var(--cyan); border-radius: 50%; animation: spin .8s linear infinite; margin: 16px auto; }
 @keyframes spin { to { transform: rotate(360deg); } }
@@ -390,7 +386,7 @@ html, body { height: var(--app-h, 100%); overflow: hidden; background: var(--car
 .tripbar { position: absolute; background: linear-gradient(180deg, var(--card) 0, var(--card) var(--safe-top), transparent var(--safe-top)); }
 .tripcard { background: var(--card); -webkit-backdrop-filter: none; backdrop-filter: none; }
 .tabbar { background: var(--card); -webkit-backdrop-filter: none; backdrop-filter: none; }
-.overlay, .viewer { position: absolute; top: 0; left: 0; right: 0; bottom: auto; height: var(--app-h, 100%); }
+.overlay { position: absolute; top: 0; left: 0; right: 0; bottom: auto; height: var(--app-h, 100%); }
 .toast { position: absolute; }
 /* v3.7 : barre de l'heure opaque → plus de contenu dessous, l'en-tête n'a plus besoin de marge haute */
 .hero-head { border-radius: 0 0 22px 22px; }
@@ -556,3 +552,26 @@ html, body { height: var(--app-h, 100%); overflow: hidden; background: var(--car
 .calcpad .ck.clr { color: var(--danger); }
 .calcpad .ck:last-child { background: var(--cyan); border-color: var(--cyan); color: #fff; }
 .calc-input { font-size: 18px; font-weight: 700; }
+/* v5.8 : visionneuse du coffre (PDF dessinés par pdf.js, photos, QR codes) */
+.dviewer{position:absolute;top:0;left:0;right:0;height:var(--app-h,100%);z-index:5000;background:#2B2F36;display:flex;flex-direction:column;color:#fff}
+.dv-top{flex:none;display:flex;align-items:center;gap:10px;padding:calc(var(--safe-top,0px) + 8px) 12px 10px 16px;background:linear-gradient(135deg,var(--navy),var(--navy-2));box-shadow:0 2px 12px rgba(0,0,0,.25)}
+.dv-title{flex:1;min-width:0;font-weight:800;font-size:16px}
+.dv-title>div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dv-title small{display:block;font-weight:600;font-size:12px;opacity:.85}
+.dv-close{flex:none;width:44px;height:44px;border-radius:50%;border:0;background:rgba(255,255,255,.25);color:#fff;font-size:22px;display:flex;align-items:center;justify-content:center;cursor:pointer}
+.dv-zone{flex:1;position:relative;overflow:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;touch-action:pan-x pan-y}
+.dv-pages{width:100%;min-height:100%;display:flex;flex-direction:column;align-items:stretch;gap:10px;padding:10px 0;box-sizing:border-box}
+.dv-pages img{display:block;width:100%;height:auto;background:#fff;box-shadow:0 2px 10px rgba(0,0,0,.35);user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.dviewer.is-image .dv-zone{background:#fff}
+.dviewer.is-image .dv-pages{justify-content:center;padding:0;gap:0}
+.dviewer.is-image .dv-pages img{box-shadow:none}
+.dv-state{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:24px;text-align:center;color:#fff}
+.dviewer.is-image .dv-state{color:var(--title)}
+.dv-state .btn{width:100%}
+.dv-tip{flex:none;text-align:center;font-size:13px;padding:6px 12px;background:#fff;color:#555}
+.dv-bar{flex:none;display:flex;align-items:center;gap:8px;padding:10px 12px max(var(--safe-bottom,0px),10px);background:var(--card,#fff);box-shadow:0 -2px 12px rgba(0,0,0,.2)}
+.dv-btn{flex:none;height:44px;min-width:44px;border:0;border-radius:12px;background:var(--soft);color:var(--navy);font:inherit;font-weight:800;font-size:15px;display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:0 10px;cursor:pointer}
+.dv-btn:disabled{opacity:.4}
+.dv-pct{min-width:62px;font-size:13px}
+.dv-share{flex:1}
+.dv-done{flex:1;background:var(--navy);color:#fff}
