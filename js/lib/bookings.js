@@ -78,11 +78,25 @@ function clean(list) {
 }
 
 // Captures d'écran : réduites puis lues par Gemini (les images partent chez Google pour la lecture).
+// Une requête par capture, en parallèle : plus rapide et plus fiable qu'un seul gros envoi.
 export async function readImages(files, trip) {
-  const images = [];
-  for (const file of files) images.push(await toJpeg(file));
-  const text = await askVision({ question: PROMPT(hint(trip)), images, system: SYSTEM, json: true, max: 2500 });
-  return clean(parseLooseJSON(text).reservations);
+  const runs = await Promise.allSettled(
+    files.map(async (file) => {
+      const image = await toJpeg(file);
+      const text = await askVision({ question: PROMPT(hint(trip)), images: [image], system: SYSTEM, json: true, max: 2000 });
+      return clean(parseLooseJSON(text).reservations);
+    })
+  );
+  const ok = runs.filter((r) => r.status === 'fulfilled').flatMap((r) => r.value);
+  if (!ok.length && runs.some((r) => r.status === 'rejected')) throw runs.find((r) => r.status === 'rejected').reason;
+  // Plusieurs captures d'une même réservation : on garde une seule fiche (la plus complète).
+  const seen = new Map();
+  for (const f of ok) {
+    const id = f.kind === 'hebergement' ? `h|${(f.name || f.address).toLowerCase()}|${f.inDate}` : `t|${f.dir}|${f.depDate}|${f.depTime}`;
+    const filled = (x) => Object.values(x).filter(Boolean).length;
+    if (!seen.has(id) || filled(f) > filled(seen.get(id))) seen.set(id, f);
+  }
+  return [...seen.values()];
 }
 
 // Texte collé : IA si une clé existe, sinon simple repérage local (référence, dates, heures).
@@ -109,12 +123,12 @@ export const canReadImages = hasVision;
 
 async function toJpeg(file) {
   const bmp = await createImageBitmap(file);
-  const k = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
+  const k = Math.min(1, 1280 / Math.max(bmp.width, bmp.height));
   const c = document.createElement('canvas');
   c.width = Math.round(bmp.width * k);
   c.height = Math.round(bmp.height * k);
   c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
-  const url = c.toDataURL('image/jpeg', 0.85);
+  const url = c.toDataURL('image/jpeg', 0.8);
   return { mime: 'image/jpeg', data: url.split(',')[1] };
 }
 
