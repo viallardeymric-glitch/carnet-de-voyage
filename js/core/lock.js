@@ -131,7 +131,7 @@ export const VAULT_LOCK_MODES = [
   { id: 'session', label: 'Une fois', sub: 'Une seule fois par ouverture de l’app (ou si l’app s’est reverrouillée).' },
   { id: 'never', label: 'Jamais', sub: 'Le coffre s’ouvre directement : le code de votre téléphone suffit. Les documents restent chiffrés.' },
 ];
-export const vaultLockMode = () => ls.get('vaultLockMode', 'session');
+export const vaultLockMode = () => ls.get('vaultLockMode', 'never');
 export const setVaultLockMode = (m) => ls.set('vaultLockMode', m);
 // Le coffre peut-il s'ouvrir sans rien demander ?
 export function vaultOpenWithoutAsking() {
