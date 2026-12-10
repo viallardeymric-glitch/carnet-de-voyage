@@ -141,12 +141,46 @@ async function toJpeg(file) {
 }
 
 // ------------------------------------------------------------------ ajout au planning
-async function locate(query, trip) {
+// Aéroports courants : coordonnées connues, pas besoin de recherche (qui échoue souvent avec « (LGW) »).
+const AIRPORTS = {
+  LGW: ['Aéroport de Londres-Gatwick', 51.1537, -0.1821], LHR: ['Aéroport de Londres-Heathrow', 51.47, -0.4543],
+  STN: ['Aéroport de Londres-Stansted', 51.886, 0.2389], LTN: ['Aéroport de Londres-Luton', 51.8747, -0.3683],
+  LCY: ['London City Airport', 51.5048, 0.0495], SEN: ['Aéroport de Londres-Southend', 51.5714, 0.6956],
+  LYS: ['Aéroport Lyon-Saint-Exupéry', 45.7256, 5.0811], CDG: ['Aéroport Paris-Charles-de-Gaulle', 49.0097, 2.5479],
+  ORY: ['Aéroport Paris-Orly', 48.7262, 2.3652], BVA: ['Aéroport de Beauvais', 49.4544, 2.1128],
+  NCE: ['Aéroport Nice-Côte d’Azur', 43.6584, 7.2159], MRS: ['Aéroport Marseille-Provence', 43.4393, 5.2214],
+  GVA: ['Aéroport de Genève', 46.2381, 6.109], BSL: ['EuroAirport Bâle-Mulhouse', 47.59, 7.5291],
+  BCN: ['Aéroport de Barcelone', 41.2974, 2.0833], MAD: ['Aéroport de Madrid-Barajas', 40.4983, -3.5676],
+  PMI: ['Aéroport de Palma', 39.5517, 2.7388], LIS: ['Aéroport de Lisbonne', 38.7742, -9.1342],
+  OPO: ['Aéroport de Porto', 41.2481, -8.6814], FCO: ['Aéroport de Rome-Fiumicino', 41.8003, 12.2389],
+  CIA: ['Aéroport de Rome-Ciampino', 41.7994, 12.5949], MXP: ['Aéroport de Milan-Malpensa', 45.63, 8.7231],
+  VCE: ['Aéroport de Venise', 45.5053, 12.3519], NAP: ['Aéroport de Naples', 40.886, 14.2908],
+  AMS: ['Aéroport d’Amsterdam-Schiphol', 52.3105, 4.7683], BRU: ['Aéroport de Bruxelles', 50.901, 4.4844],
+  DUB: ['Aéroport de Dublin', 53.4264, -6.2499], EDI: ['Aéroport d’Édimbourg', 55.95, -3.3725],
+  BER: ['Aéroport de Berlin-Brandebourg', 52.3667, 13.5033], MUC: ['Aéroport de Munich', 48.3538, 11.7861],
+  VIE: ['Aéroport de Vienne', 48.1103, 16.5697], PRG: ['Aéroport de Prague', 50.1008, 14.26],
+  ATH: ['Aéroport d’Athènes', 37.9364, 23.9445], CPH: ['Aéroport de Copenhague', 55.618, 12.656],
+};
+
+async function search(q, near) {
+  try {
+    return (await searchAddress(q, near))[0] || null;
+  } catch {
+    return null;
+  }
+}
+async function locate(query, trip, { airport = false } = {}) {
+  const code = airport ? query.match(/\(([A-Z]{3})\)|\b([A-Z]{3})\b/) : null;
+  const known = code && AIRPORTS[code[1] || code[2]];
+  if (known) return { name: known[0], lat: known[1], lon: known[2], googleId: null, address: '' };
   const near = trip.lodging?.lat ? trip.lodging : trip.city;
-  const list = await searchAddress(query, near).catch(() => []);
-  const p = list[0];
-  if (!p) return null;
-  return { name: p.name, lat: p.lat, lon: p.lon, googleId: p.googleId || null, address: p.address || p.tags?.street || '' };
+  const clean = query.replace(/\([^)]*\)/g, '').replace(/\s+/g, ' ').trim();
+  const tries = airport ? [`aéroport ${clean}`, `${clean} airport`, clean] : [query, clean];
+  for (const q of [...new Set(tries)]) {
+    const p = await search(q, near);
+    if (p) return { name: p.name, lat: p.lat, lon: p.lon, googleId: p.googleId || null, address: p.address || p.tags?.street || '' };
+  }
+  return null;
 }
 
 // Ce que la fiche va changer dans le voyage (pour le texte du bouton et la confirmation).
@@ -171,17 +205,25 @@ export async function addToPlanning(f, trip, tripId) {
   if (f.kind === 'hebergement') {
     const q = [f.name, f.address].filter(Boolean).join(', ');
     if (!q) throw new Error('Indiquez le nom ou l’adresse de l’hébergement.');
-    const p = (await locate(q, trip)) || (f.address ? await locate(f.address, trip) : null);
+    const p = (await locate(q, trip)) || (f.address ? await locate(f.address, trip) : null) || (f.name ? await locate(f.name, trip) : null);
     if (!p) throw new Error('Adresse introuvable sur la carte : vérifiez-la.');
     const lodging = { ...p, name: f.name || p.name, address: f.address || p.address, verified: true };
     await store.update(path, { lodging });
     // Les trajets déjà calculés partaient de l'ancien hôtel : on les recalcule.
     const next = { ...trip, lodging };
-    for (const [field, dir, timeField] of [['arrival', 'arrivee', 'arrivalTime'], ['departure', 'depart', 'departureTime']]) {
-      const leg = trip[field];
-      if (leg?.place?.lat && leg.time) await compute(path, next, leg, field, dir, timeField).catch(() => null);
-    }
-    return `${lodging.name} est l’hébergement du voyage : les trajets depuis l’aéroport ou la gare partent maintenant de là.`;
+    const later = (async () => {
+      let tried = 0;
+      let ok = 0;
+      for (const [field, dir, timeField] of [['arrival', 'arrivee', 'arrivalTime'], ['departure', 'depart', 'departureTime']]) {
+        const leg = trip[field];
+        if (!leg?.place?.lat || !leg.time) continue;
+        tried++;
+        if (await compute(path, next, leg, field, dir, timeField).catch(() => null)) ok++;
+      }
+      if (!tried) return null;
+      return ok ? 'Trajets aéroport ↔ hôtel recalculés dans le planning.' : 'Trajets non recalculés : ouvrez le planning et touchez « Comment aller… ».';
+    })();
+    return { later, message: `${lodging.name} est l’hébergement du voyage : les trajets depuis l’aéroport ou la gare partent maintenant de là.` };
   }
   const kind = FICHE_KINDS.find((k) => k.id === f.kind);
   const retour = f.dir === 'retour';
@@ -189,8 +231,7 @@ export async function addToPlanning(f, trip, tripId) {
   const time = normTime(retour ? f.depTime : f.arrTime);
   if (!placeName) throw new Error(retour ? 'Indiquez l’aéroport ou la gare de départ.' : 'Indiquez l’aéroport ou la gare d’arrivée.');
   if (!time) throw new Error(retour ? 'Indiquez l’heure de départ.' : 'Indiquez l’heure d’arrivée.');
-  const query = f.kind === 'vol' && !/a[ée]roport|airport/i.test(placeName) ? `aéroport ${placeName}` : placeName;
-  const place = (await locate(query, trip)) || (await locate(placeName, trip));
+  const place = await locate(placeName, trip, { airport: f.kind === 'vol' });
   if (!place) throw new Error(`« ${placeName} » introuvable sur la carte.`);
   const field = retour ? 'departure' : 'arrival';
   const timeField = retour ? 'departureTime' : 'arrivalTime';
@@ -199,10 +240,13 @@ export async function addToPlanning(f, trip, tripId) {
   await store.update(path, { [field]: leg });
   const date = retour ? f.depDate : f.arrDate || f.depDate;
   const warn = date && trip.startDate && date !== (retour ? trip.endDate : trip.startDate) ? ` Attention : la réservation est le ${date.split('-').reverse().join('/')}, le voyage ${retour ? 'se termine' : 'commence'} le ${(retour ? trip.endDate : trip.startDate).split('-').reverse().join('/')}.` : '';
-  if (!trip.lodging?.lat) return `${retour ? 'Départ ajouté' : 'Arrivée ajoutée'} au planning. Ajoutez l’hébergement pour avoir le trajet jusqu’à l’hôtel.${warn}`;
-  const t = await compute(path, trip, leg, field, dir, timeField).catch(() => null);
-  if (!t) return `${retour ? 'Départ ajouté' : 'Arrivée ajoutée'} au planning. Ouvrez-le dans le planning pour calculer le trajet.${warn}`;
-  return `${retour ? 'Départ ajouté' : 'Arrivée ajoutée'} au planning : ${retour ? `quitter l’hôtel vers ${t}` : `arrivée à l’hôtel vers ${t}`}, trajet détaillé dans le planning.${warn}`;
+  const what = retour ? 'Départ ajouté' : 'Arrivée ajoutée';
+  if (!trip.lodging?.lat) return { message: `${what} au planning (${place.name}, ${time}). Ajoutez l’hébergement pour avoir le trajet jusqu’à l’hôtel.${warn}` };
+  // Le calcul du trajet (Google + IA) peut prendre un moment : il continue en arrière-plan.
+  const later = compute(path, trip, leg, field, dir, timeField)
+    .then((t) => (t ? `Trajet calculé : ${retour ? `quitter l’hôtel vers ${t}` : `arrivée à l’hôtel vers ${t}`}. Détails dans le planning.` : null))
+    .catch(() => 'Trajet non calculé : ouvrez le planning et touchez « Comment aller… ».');
+  return { later, message: `${what} au planning (${place.name}, ${time}). Calcul du trajet avec l’hôtel…${warn}` };
 }
 
 async function compute(path, trip, leg, field, dir, timeField) {
