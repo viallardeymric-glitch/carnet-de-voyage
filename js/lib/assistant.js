@@ -273,8 +273,13 @@ export const askClaude = askAI;
 
 // Lecture d'images (captures d'écran) : seul Gemini sait le faire parmi les clés gratuites.
 export const hasVision = () => !!getAiKeys().gemini;
-export async function askVision({ question, images, system, max = 1500, json = false }) {
+export async function askVision({ question, images, system, max = 1500, json = false, timeout = 90000 }) {
   const key = getAiKeys().gemini;
   if (!key) throw new Error('Ajoutez une clé Gemini (gratuite) dans Réglages pour lire les captures.');
-  return viaGemini(key, question, { system: system || SYSTEM, max, json, images, timeout: 60000 });
+  try {
+    return await viaGemini(key, question, { system: system || SYSTEM, max, json, images, timeout });
+  } catch (e) {
+    if (e.name === 'AbortError') throw new Error('La lecture de la capture a pris trop de temps (réseau lent ?). Réessayez, ou une capture à la fois.');
+    throw e;
+  }
 }
