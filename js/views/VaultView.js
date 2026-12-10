@@ -8,6 +8,7 @@ import { pushKey } from '../core/sharedKeys.js';
 import { biometricsEnabled, verifyBiometrics, checkPin, pinLength, sessionUnlocked } from '../core/lock.js';
 import { parseBooking, KIND_LABELS } from '../lib/bookingParser.js';
 import PinPad from '../ui/PinPad.js';
+import { openDoc } from '../ui/DocViewer.js';
 import { Card, Button, Chip, Icon, Subtitle, SafetyBox, Empty } from '../ui/components.js';
 import { confirm, toast } from '../ui/dialogs.js';
 
@@ -17,7 +18,6 @@ export default function VaultView() {
   const [open, setOpen] = useState(() => sessionUnlocked());
   const [pin, setPin] = useState('');
   const [docs, setDocs] = useState([]);
-  const [viewer, setViewer] = useState(null);
   const [parsing, setParsing] = useState(false);
   const [raw, setRaw] = useState('');
   const [parsed, setParsed] = useState(null);
@@ -49,7 +49,6 @@ export default function VaultView() {
       stop();
     };
   }, [open, sharedPath]);
-  useEffect(() => () => viewer && URL.revokeObjectURL(viewer.url), []);
 
   const faceId = async () => (await verifyBiometrics()) && setOpen(true);
   const onPin = async (v) => {
@@ -82,17 +81,8 @@ export default function VaultView() {
     refresh();
   };
 
-  const show = async (d) => {
-    try {
-      setViewer({ ...d, url: await openFile(d.id) });
-    } catch (e) {
-      toast(e.message);
-    }
-  };
-  const close = () => {
-    URL.revokeObjectURL(viewer.url);
-    setViewer(null);
-  };
+  // Visionneuse plein écran (croix toujours visible, geste retour du téléphone pris en charge).
+  const show = (d) => openDoc({ title: d.title, isPdf: d.isPdf, isImage: d.isImage, load: () => openFile(d.id) });
 
   if (!open)
     return html`<div class="lock" style="padding-top:30px">
@@ -175,15 +165,5 @@ export default function VaultView() {
         )}`
     )}
 
-    ${viewer
-      ? html`<div class="viewer">
-          <div class="zone">${viewer.isPdf ? html`<iframe src=${viewer.url} title=${viewer.title}></iframe>` : html`<img src=${viewer.url} alt=${viewer.title} />`}</div>
-          ${viewer.isImage ? html`<div class="center small" style="color:#555;padding:6px">Astuce : montez la luminosité pour scanner le QR code.</div>` : null}
-          <div class="row" style="padding:10px 16px">
-            ${viewer.isPdf ? html`<a class="btn ghost grow" href=${viewer.url} target="_blank" style="color:var(--navy)"><${Icon} name="up-right-from-square" />Plein écran</a>` : null}
-            <${Button} cls="grow" title="Fermer" icon="xmark" onClick=${close} />
-          </div>
-        </div>`
-      : null}
   </div>`;
 }
