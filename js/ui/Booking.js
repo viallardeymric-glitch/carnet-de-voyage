@@ -3,7 +3,7 @@
 import { html, useState } from '../../vendor/preact.js';
 import { Card, Button, Chip, Icon } from './components.js';
 import { toast, confirm } from './dialogs.js';
-import { FICHE_KINDS, isTransport, ficheTitle, planTarget, addToPlanning } from '../lib/bookings.js';
+import { FICHE_KINDS, isTransport, ficheTitle, planTarget, addToPlanning, inPlanning } from '../lib/bookings.js';
 import { formatDay, parseISO } from '../lib/dates.js';
 
 const Field = ({ label, value, onInput, type = 'text', placeholder, grow = true }) =>
@@ -23,7 +23,7 @@ export function BookingForm({ initial, step, onSave, onCancel }) {
     setSaving(false);
   };
   return html`<${Card} cls="bform">
-    <div class="row between mb"><b>${step || (initial.id ? 'Modifier la réservation' : 'Nouvelle réservation')}</b></div>
+    <div class="bold mb">${step || 'Nouvelle réservation'}</div>
     <div class="chips mb">${FICHE_KINDS.map((k) => html`<${Chip} label=${k.label} icon=${k.icon} active=${f.kind === k.id} onClick=${() => set('kind')(k.id)} />`)}</div>
     ${isTransport(f.kind)
       ? html`<div class="chips mb">
@@ -51,7 +51,7 @@ export function BookingForm({ initial, step, onSave, onCancel }) {
     <${Field} label="Titre (facultatif)" value=${f.title} onInput=${set('title')} placeholder=${ficheTitle({ ...f, title: '' })} />
     <${Field} label="Notes" value=${f.notes} onInput=${set('notes')} placeholder="Bagages, siège, demande spéciale…" />
     <${Button} title="Enregistrer" icon="floppy-disk" variant="accent" loading=${saving} onClick=${save} />
-    <${Button} title=${step ? 'Ignorer celle-ci' : 'Annuler'} variant="ghost" small onClick=${onCancel} />
+    <${Button} title=${/\d+ \/ \d+/.test(step || '') ? 'Ignorer celle-ci' : 'Annuler'} variant="ghost" small onClick=${onCancel} />
   </${Card}>`;
 }
 
@@ -90,6 +90,7 @@ export function BookingCard({ f, trip, tripId, onEdit, onRemove }) {
     setBusy(false);
   };
   const n = nights(f.inDate, f.outDate);
+  const planned = inPlanning(f, trip);
   return html`<${Card} cls="bcard">
     <div class="row">
       <${Icon} name=${kind.icon} style="color:var(--cyan);font-size:20px;width:24px" />
@@ -123,11 +124,14 @@ export function BookingCard({ f, trip, tripId, onEdit, onRemove }) {
       : null}
     ${f.holder ? html`<div class="muted xs">Au nom de ${f.holder}</div>` : null}
     ${f.notes ? html`<div class="small mt">${f.notes}</div>` : null}
-    <div class="row mt">
-      <${Button} title="Ajouter au planning" icon="calendar-plus" variant="accent" small loading=${busy} onClick=${plan} />
-      <button class="iconbtn" onClick=${onEdit} aria-label="Modifier"><${Icon} name="pen" /></button>
-      <button class="iconbtn" onClick=${onRemove} aria-label="Supprimer"><${Icon} name="trash-can" /></button>
+    ${planned
+      ? html`<div class="bplanned"><${Icon} name="circle-check" /> Dans le planning (${target.field === 'lodging' ? 'hébergement' : target.field === 'arrival' ? 'arrivée' : 'départ'})</div>`
+      : html`<${Button} title="Ajouter au planning" icon="calendar-plus" variant="accent" small loading=${busy} onClick=${plan} />
+          <div class="muted xs">${target.field === 'lodging' ? 'Devient l’hébergement du voyage (carte, trajets, planning).' : target.field === 'arrival' ? 'Remplit l’arrivée du voyage et calcule le trajet jusqu’à l’hôtel.' : 'Remplit le départ du voyage et calcule quand quitter l’hôtel.'}</div>`}
+    <div class="bactions">
+      <button onClick=${onEdit}><${Icon} name="pen" /> Modifier</button>
+      ${planned ? html`<button onClick=${plan} disabled=${busy}><${Icon} name="rotate" /> Mettre à jour le planning</button>` : null}
+      <button class="danger" onClick=${onRemove}><${Icon} name="trash-can" /> Supprimer</button>
     </div>
-    <div class="muted xs">${target.field === 'lodging' ? 'Devient l’hébergement du voyage (carte, trajets, planning).' : target.field === 'arrival' ? 'Remplit l’arrivée du voyage et calcule le trajet jusqu’à l’hôtel.' : 'Remplit le départ du voyage et calcule quand quitter l’hôtel.'}</div>
   </${Card}>`;
 }

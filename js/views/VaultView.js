@@ -29,6 +29,7 @@ export default function VaultView() {
   const [reading, setReading] = useState(false);
   const [drafts, setDrafts] = useState([]); // fiches à relire avant enregistrement
   const [draftTotal, setDraftTotal] = useState(0);
+  const [editId, setEditId] = useState(null); // fiche modifiée sur place
   const [title, setTitle] = useState('');
   const [kind, setKind] = useState('vol');
   const bio = biometricsEnabled();
@@ -142,31 +143,40 @@ export default function VaultView() {
   const groups = [...KINDS, 'reservation'].map((k) => [k, files.filter((d) => (d.kind || 'autre') === k)]).filter(([, l]) => l.length);
 
   return html`<div class="page">
-    <${SafetyBox} title="Sécurité des réservations" icon="shield-halved">
-      ${sharedPath
-        ? html`<p><b>Réservations communes</b> : ce que l'un ajoute apparaît chez l'autre. Les fichiers sont chiffrés (AES-256) sur le téléphone avant d'être envoyés : seuls vos deux téléphones peuvent les lire, et ils restent disponibles hors-ligne.</p>`
-        : html`<p>Vos fichiers sont chiffrés (AES-256) et restent sur ce téléphone. Activez la synchronisation pour partager vos réservations avec l'autre téléphone.</p>`}
-    </${SafetyBox}>
-
-    ${drafts.length
-      ? html`<${BookingForm} key=${`${draftTotal}-${drafts.length}-${drafts[0].id || ''}`} initial=${drafts[0]} step=${draftTotal > 1 ? `Réservation ${draftTotal - drafts.length + 1} / ${draftTotal} : vérifiez` : drafts[0].id ? null : 'Vérifiez et enregistrez'} onSave=${saveFiche} onCancel=${nextDraft} />`
-      : html`<${Card}>
-          <div class="bold">Ajouter une réservation</div>
-          <div class="muted xs mb">Vol, train ou hôtel : les détails s’affichent ici et s’ajoutent au planning en un geste.</div>
-          <div class="row">
-            <label class=${`btn sm accent grow ${reading ? 'disabled' : ''}`} style="margin:0">${reading ? html`<span class="spinner" style="width:16px;height:16px;margin:0;border-width:2px"></span>` : html`<${Icon} name="camera" />`}Capture<input type="file" accept="image/*" multiple hidden disabled=${reading} onChange=${readCapture} /></label>
-            <button class="btn sm grow" style="margin:0" onClick=${() => setParsing(!parsing)}><${Icon} name="paste" />Coller</button>
-            <button class="btn sm grow" style="margin:0" onClick=${() => startDrafts([emptyFiche('vol')])}><${Icon} name="pen" />Saisir</button>
-          </div>
-          ${!canReadImages() ? html`<div class="muted xs mt">Pour lire les captures, ajoutez une clé Gemini (gratuite) dans Réglages.</div>` : html`<div class="muted xs mt">La capture est lue par l’IA Gemini (Google), puis vous vérifiez avant d’enregistrer.</div>`}
-          ${parsing
-            ? html`<textarea class="input mt" style="min-height:110px" value=${raw} onInput=${(e) => setRaw(e.target.value)} placeholder="Collez l’email ou le texte de confirmation…"></textarea>
-                <${Button} title="Lire le texte" icon="wand-magic-sparkles" small disabled=${!raw} loading=${reading} onClick=${readPasted} />`
-            : null}
-        </${Card}>`}
 
     ${fiches.length ? html`<${Subtitle}>Mes réservations</${Subtitle}>` : null}
-    ${fiches.map((d) => html`<${BookingCard} f=${d} trip=${trip} tripId=${tripId} onEdit=${() => (setDrafts([d]), setDraftTotal(1), scrollTo(0, 0))} onRemove=${() => removeFiche(d)} />`)}
+    ${fiches.map((d) =>
+      editId === d.id
+        ? html`<${BookingForm} key=${d.id} initial=${d} step="Modifier la réservation" onSave=${async (f) => (await saveFiche(f), setEditId(null))} onCancel=${() => setEditId(null)} />`
+        : html`<${BookingCard} f=${d} trip=${trip} tripId=${tripId} onEdit=${() => (setDrafts([]), setEditId(d.id))} onRemove=${() => removeFiche(d)} />`
+    )}
+
+    ${drafts.length
+      ? html`<${Subtitle}>Nouvelle réservation</${Subtitle}>
+          <${BookingForm} key=${`${draftTotal}-${drafts.length}`} initial=${drafts[0]} step=${draftTotal > 1 ? `Réservation ${draftTotal - drafts.length + 1} / ${draftTotal} : vérifiez puis enregistrez` : 'Vérifiez puis enregistrez'} onSave=${saveFiche} onCancel=${nextDraft} />`
+      : html`<${Subtitle}>Ajouter une réservation</${Subtitle}>
+          <${Card}>
+            <div class="muted small">Vol, train ou hôtel : la fiche s’affiche ici, puis « Ajouter au planning » la place dans votre voyage.</div>
+            <div class="baddopts">
+              <label class="baddopt">
+                ${reading ? html`<span class="spinner" style="width:36px;height:36px;margin:0;border-width:3px"></span>` : html`<${Icon} name="camera" />`}
+                <span class="grow"><b>${reading ? 'Lecture en cours…' : 'Depuis des captures d’écran'}</b><small>${canReadImages() ? 'Choisissez les captures de votre réservation (lastminute, Booking, compagnie…). Elles sont lues par l’IA Gemini, vous vérifiez ensuite.' : 'Ajoutez d’abord une clé Gemini (gratuite) dans Réglages.'}</small></span>
+                <input type="file" accept="image/*" multiple disabled=${reading || !canReadImages()} onChange=${readCapture} />
+              </label>
+              <button class="baddopt" onClick=${() => setParsing(!parsing)}>
+                <${Icon} name="envelope-open-text" />
+                <span class="grow"><b>Depuis un e-mail</b><small>Copiez le texte de la confirmation et collez-le.</small></span>
+              </button>
+              ${parsing
+                ? html`<div><textarea class="input" style="min-height:110px" value=${raw} onInput=${(e) => setRaw(e.target.value)} placeholder="Collez ici le texte de l’e-mail de confirmation…"></textarea>
+                    <${Button} title="Lire le texte" icon="wand-magic-sparkles" small disabled=${!raw} loading=${reading} onClick=${readPasted} /></div>`
+                : null}
+              <button class="baddopt" onClick=${() => (setEditId(null), startDrafts([emptyFiche('vol')]))}>
+                <${Icon} name="pen" />
+                <span class="grow"><b>À la main</b><small>Remplissez vous-même le vol, le train ou l’hôtel.</small></span>
+              </button>
+            </div>
+          </${Card}>`}
 
     <${Subtitle}>Billets et documents</${Subtitle}>
     <${Card}>
@@ -206,5 +216,11 @@ export default function VaultView() {
         )}`
     )}
 
+
+    <${SafetyBox} title="Sécurité des réservations" icon="shield-halved">
+      ${sharedPath
+        ? html`<p><b>Réservations communes</b> : ce que l'un ajoute apparaît chez l'autre. Les fichiers sont chiffrés (AES-256) sur le téléphone avant d'être envoyés : seuls vos deux téléphones peuvent les lire, et ils restent disponibles hors-ligne.</p>`
+        : html`<p>Vos fichiers sont chiffrés (AES-256) et restent sur ce téléphone. Activez la synchronisation pour partager vos réservations avec l'autre téléphone.</p>`}
+    </${SafetyBox}>
   </div>`;
 }
