@@ -587,9 +587,19 @@ html, body { height: var(--app-h, 100%); overflow: hidden; background: var(--car
 .bcard .btime small { font-size: 12px; font-weight: 600; color: var(--muted); }
 .bcard .bmid { display: flex; flex-direction: column; align-items: center; gap: 2px; color: var(--cyan); font-size: 18px; }
 .bcard .bmid small { font-size: 11px; color: var(--muted); font-weight: 700; }
-.bdir { font-size: 11.5px; font-weight: 700; color: var(--cyan); background: var(--soft); border-radius: 99px; padding: 3px 10px; }
+.bdir { font-size: 11.5px; font-weight: 700; color: var(--cyan); background: color-mix(in srgb, var(--cyan) 15%, var(--card)); border-radius: 99px; padding: 3px 10px; }
 .bfacts { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 6px; }
 .bfacts .fa-solid { color: var(--muted); margin-right: 3px; }
 .blink { color: var(--text); text-decoration: underline; text-decoration-color: var(--border); }
-.bref { display: flex; align-items: center; gap: 10px; width: 100%; margin-top: 10px; padding: 10px 12px; border: 0; border-radius: 10px; background: var(--soft); color: var(--text); font-size: 15px; text-align: left; cursor: pointer; }
-.bcard .row.mt .btn { width: auto; flex: 1; }
+.bref { display: flex; align-items: center; gap: 10px; width: 100%; margin-top: 10px; padding: 10px 12px; border: 0; border-radius: 10px; background: color-mix(in srgb, var(--cyan) 13%, var(--card)); color: var(--text); font-size: 15px; text-align: left; cursor: pointer; }
+.bplanned { display: flex; align-items: center; gap: 7px; margin-top: 12px; padding: 9px 12px; border-radius: 10px; font-weight: 700; font-size: 14px; color: var(--success); background: color-mix(in srgb, var(--success) 13%, var(--card)); }
+.bcard > .btn { margin-top: 12px; }
+.bactions { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border); }
+.bactions button { background: none; border: 0; padding: 4px 0; font-size: 14px; font-weight: 700; color: var(--cyan); cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+.bactions button.danger { color: var(--danger); margin-left: auto; }
+.baddopts { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
+.baddopt { display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--bg); color: var(--text); text-align: left; cursor: pointer; font-size: 15px; }
+.baddopt > .fa-solid { width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; flex-shrink: 0; color: #fff; background: var(--cyan); font-size: 16px; }
+.baddopt small { display: block; color: var(--muted); font-size: 12.5px; font-weight: 500; margin-top: 1px; }
+.baddopt b { font-size: 15px; }
+.baddopt input { display: none; }

@@ -58,7 +58,7 @@ const short = (s) => (s.match(/\(([A-Z]{3})\)/)?.[1] || s.split(/[,(]/)[0]).trim
 const PROMPT = (tripHint) => `Extrais TOUTES les réservations visibles (vols, trains, hébergements).
 Un aller-retour = DEUX réservations (aller et retour). ${tripHint}
 Dates au format AAAA-MM-JJ, heures HH:MM (heure locale indiquée). Lieux : nom de la ville + aéroport/gare avec son code s'il existe, ex. « Londres Gatwick (LGW) ».
-Ne devine rien : laisse "" ce qui n'est pas écrit. Réponds UNIQUEMENT en JSON strict :
+Ne devine rien : laisse "" ce qui n'est pas écrit SUR CETTE IMAGE. N'extrais un vol ou un train que si ses horaires sont visibles ; ne mets jamais le code de réservation d'un hôtel sur un vol (ni l'inverse). Réponds UNIQUEMENT en JSON strict :
 {"reservations":[{"kind":"vol|train|hebergement","dir":"aller|retour","reference":"","holder":"","carrier":"","number":"","depPlace":"","depDate":"","depTime":"","arrPlace":"","arrDate":"","arrTime":"","name":"","address":"","phone":"","email":"","room":"","board":"","guests":"","inDate":"","inTime":"","outDate":"","outTime":"","notes":""}]}`;
 const SYSTEM = 'Tu lis des confirmations de réservation de voyage (captures d’application, emails) et tu en extrais les informations exactes, sans rien inventer.';
 
@@ -74,7 +74,8 @@ function clean(list) {
       for (const k of ['depDate', 'arrDate', 'inDate', 'outDate']) f[k] = /^\d{4}-\d{2}-\d{2}$/.test(f[k]) ? f[k] : frToISO(f[k] || '') || '';
       if (isTransport(f.kind) && f.dir !== 'retour') f.dir = 'aller';
       return f;
-    });
+    })
+    .filter((f) => (isTransport(f.kind) ? f.depTime || f.arrTime : f.name || f.address));
 }
 
 // Captures d'écran : réduites puis lues par Gemini (les images partent chez Google pour la lecture).
@@ -90,13 +91,20 @@ export async function readImages(files, trip) {
   const ok = runs.filter((r) => r.status === 'fulfilled').flatMap((r) => r.value);
   if (!ok.length && runs.some((r) => r.status === 'rejected')) throw runs.find((r) => r.status === 'rejected').reason;
   // Plusieurs captures d'une même réservation : on garde une seule fiche (la plus complète).
-  const seen = new Map();
+  // On part de la lecture la plus précise (lieux et heures), complétée champ par champ par les autres.
+  const core = (x) => ['depPlace', 'arrPlace', 'depTime', 'arrTime', 'name', 'address', 'inDate'].filter((k) => x[k]).length;
+  const groups = new Map();
   for (const f of ok) {
-    const id = f.kind === 'hebergement' ? `h|${(f.name || f.address).toLowerCase()}|${f.inDate}` : `t|${f.dir}|${f.depDate}|${f.depTime}`;
-    const filled = (x) => Object.values(x).filter(Boolean).length;
-    if (!seen.has(id) || filled(f) > filled(seen.get(id))) seen.set(id, f);
+    const id = f.kind === 'hebergement' ? `h|${(f.name || f.address).toLowerCase().slice(0, 12)}` : `t|${f.dir}|${f.depTime || f.arrTime}`;
+    groups.set(id, [...(groups.get(id) || []), f]);
   }
-  return [...seen.values()];
+  return [...groups.values()].map((list) => {
+    const [best, ...rest] = list.sort((a, b) => core(b) - core(a));
+    const out = { ...best };
+    for (const o of rest) for (const k of Object.keys(out)) if (!out[k] && o[k] && k !== 'reference') out[k] = o[k];
+    if (!out.reference) out.reference = rest.find((o) => o.reference && core(o) >= 2)?.reference || '';
+    return out;
+  });
 }
 
 // Texte collé : IA si une clé existe, sinon simple repérage local (référence, dates, heures).
@@ -145,6 +153,15 @@ async function locate(query, trip) {
 export function planTarget(f) {
   if (f.kind === 'hebergement') return { field: 'lodging', label: 'Hébergement du voyage' };
   return f.dir === 'retour' ? { field: 'departure', label: 'Départ du voyage' } : { field: 'arrival', label: 'Arrivée du voyage' };
+}
+
+// La fiche est-elle déjà dans le planning du voyage ?
+export function inPlanning(f, trip) {
+  if (!trip) return false;
+  if (f.kind === 'hebergement') return !!trip.lodging?.name && !!f.name && trip.lodging.name.toLowerCase() === f.name.toLowerCase();
+  const leg = f.dir === 'retour' ? trip.departure : trip.arrival;
+  const time = normTime(f.dir === 'retour' ? f.depTime : f.arrTime);
+  return !!leg?.time && leg.time === time;
 }
 
 // Remplit l'arrivée, le départ ou l'hébergement du voyage, puis calcule le trajet vers / depuis l'hôtel.
