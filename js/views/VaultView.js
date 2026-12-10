@@ -1,11 +1,12 @@
-// Coffre-fort : billets, QR codes, PDF, confirmations. Face ID ou code à chaque ouverture.
+// Coffre-fort : billets, QR codes, PDF, confirmations. Face ID ou code selon le réglage
+// (Toujours / Une fois par ouverture de l'app / Jamais).
 // Fichiers chiffrés (AES-256) et stockés uniquement sur ce téléphone, lisibles hors-ligne.
 import { html, useEffect, useState } from '../../vendor/preact.js';
 import { listDocs, addFile, addBooking, removeDoc, openFile, useSharedVault, onVaultChange } from '../core/vault.js';
 import { useApp } from '../core/app.js';
 import { ls } from '../core/config.js';
 import { pushKey } from '../core/sharedKeys.js';
-import { biometricsEnabled, verifyBiometrics, checkPin, pinLength, sessionUnlocked } from '../core/lock.js';
+import { biometricsEnabled, verifyBiometrics, checkPin, pinLength, markSession, vaultOpenWithoutAsking } from '../core/lock.js';
 import { parseBooking, KIND_LABELS } from '../lib/bookingParser.js';
 import PinPad from '../ui/PinPad.js';
 import { openDoc } from '../ui/DocViewer.js';
@@ -15,7 +16,7 @@ import { confirm, toast } from '../ui/dialogs.js';
 const KINDS = ['vol', 'train', 'hebergement', 'activite', 'autre'];
 
 export default function VaultView() {
-  const [open, setOpen] = useState(() => sessionUnlocked());
+  const [open, setOpen] = useState(() => vaultOpenWithoutAsking());
   const [pin, setPin] = useState('');
   const [docs, setDocs] = useState([]);
   const [parsing, setParsing] = useState(false);
@@ -50,11 +51,12 @@ export default function VaultView() {
     };
   }, [open, sharedPath]);
 
-  const faceId = async () => (await verifyBiometrics()) && setOpen(true);
+  const unlocked = () => (markSession(true), setOpen(true));
+  const faceId = async () => (await verifyBiometrics()) && unlocked();
   const onPin = async (v) => {
     setPin(v);
     if (v.length < len) return;
-    if (await checkPin(v)) setOpen(true);
+    if (await checkPin(v)) unlocked();
     else toast('Code incorrect');
     setPin('');
   };
