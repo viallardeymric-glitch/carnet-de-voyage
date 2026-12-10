@@ -51,7 +51,7 @@ export default function LockView() {
     const msg =
       mode === 'firebase'
         ? 'Vous allez vous reconnecter avec votre email et choisir un nouveau code.'
-        : "Sans synchronisation, réinitialiser le code efface le coffre-fort de ce téléphone (par sécurité). Le planning et le budget sont conservés.";
+        : "Sans synchronisation, réinitialiser le code efface les réservations et documents de ce téléphone (par sécurité). Le planning et le budget sont conservés.";
     if (!(await confirm('Code oublié ?', msg, 'Réinitialiser'))) return;
     if (mode === 'firebase') await logout();
     else indexedDB.deleteDatabase('cdv-coffre');

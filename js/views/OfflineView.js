@@ -9,7 +9,7 @@ import { toast } from '../ui/dialogs.js';
 const OK = [
   ['map', "La carte autour de l'hôtel et des lieux prévus (une fois préparée)"],
   ['calendar-days', 'Le planning, la boîte à idées, le budget et la check-list'],
-  ['lock', 'Le coffre-fort : billets, QR codes et PDF'],
+  ['lock', 'Les réservations : vols, hôtel, billets, QR codes et PDF'],
   ['location-dot', 'Les fiches et photos des lieux déjà ouverts ou préparés'],
   ['kit-medical', "Les numéros d'urgence et vos notes médicales"],
 ];

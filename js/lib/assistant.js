@@ -148,7 +148,7 @@ async function readError(res) {
   return new Error(d?.error?.message || `Erreur ${res.status}`);
 }
 
-async function viaGemini(key, prompt, { system = SYSTEM, max = 800, json = false, timeout = AI_TIMEOUT } = {}) {
+async function viaGemini(key, prompt, { system = SYSTEM, max = 800, json = false, timeout = AI_TIMEOUT, images = [] } = {}) {
   let last;
   for (const model of ['gemini-2.5-flash', 'gemini-flash-latest']) {
     const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(key)}`, {
@@ -157,7 +157,7 @@ async function viaGemini(key, prompt, { system = SYSTEM, max = 800, json = false
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({
         systemInstruction: { parts: [{ text: system }] },
-        contents: [{ role: 'user', parts: [{ text: prompt }] }],
+        contents: [{ role: 'user', parts: [...images.map((im) => ({ inline_data: { mime_type: im.mime, data: im.data } })), { text: prompt }] }],
         generationConfig: { maxOutputTokens: max + 2000, temperature: 0.6, ...(json ? { responseMimeType: 'application/json' } : {}), ...(model === 'gemini-2.5-flash' ? { thinkingConfig: { thinkingBudget: 0 } } : {}) },
       }),
     });
@@ -270,3 +270,11 @@ export async function askAI({ question, context, system, max, json = false, pars
   });
 }
 export const askClaude = askAI;
+
+// Lecture d'images (captures d'écran) : seul Gemini sait le faire parmi les clés gratuites.
+export const hasVision = () => !!getAiKeys().gemini;
+export async function askVision({ question, images, system, max = 1500, json = false }) {
+  const key = getAiKeys().gemini;
+  if (!key) throw new Error('Ajoutez une clé Gemini (gratuite) dans Réglages pour lire les captures.');
+  return viaGemini(key, question, { system: system || SYSTEM, max, json, images, timeout: 60000 });
+}

@@ -313,5 +313,12 @@ export async function addFile(file, { title, kind }) {
   return sharedPut(meta, await f.arrayBuffer());
 }
 export const addBooking = (booking) => (shared ? sharedPut({ ...booking, addedAt: new Date().toISOString() }, null) : localAddBooking(booking));
+// Modifier une fiche de réservation (sans fichier joint).
+export async function updateBooking(id, meta) {
+  if (shared) return sharedPut(meta, null, id);
+  const enc = await encJSON(meta);
+  await tx('docs', 'readwrite', (s) => s.put({ id, meta: enc }));
+  return id;
+}
 export const openFile = (id) => (shared ? sharedOpen(id) : localOpen(id));
 export const removeDoc = (id) => (shared ? sharedRemove(id) : localRemove(id));

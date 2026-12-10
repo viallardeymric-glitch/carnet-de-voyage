@@ -27,7 +27,7 @@ export const emergencyFor = (cc) => EMERGENCY[cc] || EU;
 export const knownCountry = (cc) => !!EMERGENCY[cc];
 
 export const PREGNANCY_TIPS = [
-  'Gardez le carnet de maternité / dernier compte rendu d\'échographie dans le coffre-fort de l\'app.',
+  'Gardez le carnet de maternité / dernier compte rendu d\'échographie dans l\'onglet Réservations de l\'app.',
   'Consultez sans attendre en cas de saignement, de douleurs ou contractions, de fièvre, ou si vous sentez moins bouger le bébé (à partir du 2e trimestre).',
   'Buvez régulièrement, levez-vous et marchez toutes les heures dans les transports.',
   'Une pause repos chaque après-midi est prévue dans le planning.',

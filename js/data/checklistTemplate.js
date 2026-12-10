@@ -4,7 +4,7 @@ export function checklistTemplate(countryCode) {
     ['Papiers', 'Pièces d\'identité ou passeports valides (toute la famille)'],
     ['Papiers', 'Cartes européennes d\'assurance maladie (CEAM) x3'],
     ['Papiers', 'Attestation d\'assurance voyage / assistance'],
-    ['Papiers', 'Billets et réservations importés dans le coffre-fort'],
+    ['Papiers', 'Billets et réservations ajoutés dans l’onglet Réservations'],
     ['Grossesse', 'Carnet de maternité + dernière échographie'],
     ['Grossesse', 'Ordonnances et traitements en cours (fer, vitamines…)'],
     ['Grossesse', 'Bas de contention pour les trajets'],

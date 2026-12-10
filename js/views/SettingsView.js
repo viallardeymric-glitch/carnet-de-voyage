@@ -124,10 +124,10 @@ export default function SettingsView() {
       <div class="bold" style="padding-top:8px">Verrouiller l’application</div>
       <div class="chips" style="margin:6px 0 2px">${LOCK_MODES.map((m) => html`<${Chip} label=${m.label} active=${lock_ === m.id} onClick=${() => (setLockMode(m.id), setLock_(m.id))} />`)}</div>
       <div class="muted xs mb">${LOCK_MODES.find((m) => m.id === lock_)?.sub}</div>
-      <div class="bold" style="padding-top:8px">Verrouiller le coffre-fort</div>
+      <div class="bold" style="padding-top:8px">Verrouiller les réservations</div>
       <div class="chips" style="margin:6px 0 2px">${VAULT_LOCK_MODES.map((m) => html`<${Chip} label=${m.label} active=${vlock === m.id} onClick=${() => (setVaultLockMode(m.id), setVlock(m.id))} />`)}</div>
       <div class="muted xs mb">${VAULT_LOCK_MODES.find((m) => m.id === vlock)?.sub}</div>
-      ${row('Face ID / Touch ID', bioOk ? 'Déverrouillage rapide (app et coffre-fort)' : 'Non disponible ici', html`<${Switch} checked=${bioOn} disabled=${!bioOk} onChange=${toggleBio} />`)}
+      ${row('Face ID / Touch ID', bioOk ? 'Déverrouillage rapide (app et réservations)' : 'Non disponible ici', html`<${Switch} checked=${bioOn} disabled=${!bioOk} onChange=${toggleBio} />`)}
       <${Button} title="Verrouiller maintenant" icon="lock" variant="ghost" small onClick=${lock} />
       <${Button} title="Changer de code PIN" icon="key" variant="ghost" small onClick=${async () => (await confirm('Changer de code ?', 'Vous allez choisir un nouveau code.', 'Continuer', false)) && (resetPin(), pinChanged())} />
     </${Card}>
@@ -176,6 +176,6 @@ export default function SettingsView() {
     <${SafetyBox} title="Installer sur l'écran d'accueil" icon="mobile-screen">
       <p>Dans Safari : bouton Partager <b>⬆︎</b> › « Sur l'écran d'accueil ». L'app s'ouvre alors en plein écran, avec son icône, même hors-ligne.</p>
     </${SafetyBox}>
-    <div class="muted xs center">Carnet de Voyage · version 5.9</div>
+    <div class="muted xs center">Carnet de Voyage · version 6.0</div>
   </div>`;
 }

@@ -1,19 +1,24 @@
-// Coffre-fort : billets, QR codes, PDF, confirmations. Face ID ou code selon le réglage
-// (Toujours / Une fois par ouverture de l'app / Jamais).
+// Réservations (ex-« Coffre-fort ») : fiches détaillées des vols, trains et hébergements (lues depuis
+// une capture d'écran, un texte collé, ou saisies), ajoutables au planning ; plus les billets, QR codes
+// et PDF. Tout est chiffré. Face ID ou code selon le réglage (Toujours / Une fois / Jamais).
 // Fichiers chiffrés (AES-256) et stockés uniquement sur ce téléphone, lisibles hors-ligne.
 import { html, useEffect, useState } from '../../vendor/preact.js';
-import { listDocs, addFile, addBooking, removeDoc, openFile, useSharedVault, onVaultChange } from '../core/vault.js';
+import { listDocs, addFile, addBooking, updateBooking, removeDoc, openFile, useSharedVault, onVaultChange } from '../core/vault.js';
 import { useApp } from '../core/app.js';
 import { ls } from '../core/config.js';
 import { pushKey } from '../core/sharedKeys.js';
 import { biometricsEnabled, verifyBiometrics, checkPin, pinLength, markSession, vaultOpenWithoutAsking } from '../core/lock.js';
-import { parseBooking, KIND_LABELS } from '../lib/bookingParser.js';
+import { KIND_LABELS } from '../lib/bookingParser.js';
+import { emptyFiche, readImages, readText, canReadImages, ficheTitle } from '../lib/bookings.js';
+import { BookingForm, BookingCard } from '../ui/Booking.js';
 import PinPad from '../ui/PinPad.js';
 import { openDoc } from '../ui/DocViewer.js';
 import { Card, Button, Chip, Icon, Subtitle, SafetyBox, Empty } from '../ui/components.js';
 import { confirm, toast } from '../ui/dialogs.js';
 
 const KINDS = ['vol', 'train', 'hebergement', 'activite', 'autre'];
+// Fiches dans l'ordre du voyage : date puis heure de départ (ou d'arrivée à l'hôtel).
+const sortKey = (d) => `${d.depDate || d.inDate || '9'} ${d.depTime || d.inTime || ''} ${d.kind === 'hebergement' ? 1 : 0}`;
 
 export default function VaultView() {
   const [open, setOpen] = useState(() => vaultOpenWithoutAsking());
@@ -21,13 +26,15 @@ export default function VaultView() {
   const [docs, setDocs] = useState([]);
   const [parsing, setParsing] = useState(false);
   const [raw, setRaw] = useState('');
-  const [parsed, setParsed] = useState(null);
+  const [reading, setReading] = useState(false);
+  const [drafts, setDrafts] = useState([]); // fiches à relire avant enregistrement
+  const [draftTotal, setDraftTotal] = useState(0);
   const [title, setTitle] = useState('');
   const [kind, setKind] = useState('vol');
   const bio = biometricsEnabled();
   const len = pinLength();
 
-  const { mode, user, tripId } = useApp();
+  const { mode, user, tripId, trip } = useApp();
   // Coffre commun : rangé dans un voyage « maison » fixe, pour retrouver passeports et billets partout.
   let home = null;
   if (mode === 'firebase' && user && tripId) {
@@ -74,13 +81,48 @@ export default function VaultView() {
     refresh();
   };
 
-  const saveBooking = async () => {
-    await addBooking({ ...parsed, title: title || KIND_LABELS[parsed.kind]?.label, raw });
+  const startDrafts = (list) => {
+    if (!list.length) return toast('Aucune réservation trouvée : saisissez-la à la main.');
+    setDrafts(list);
+    setDraftTotal(list.length);
     setParsing(false);
     setRaw('');
-    setParsed(null);
-    setTitle('');
+  };
+  const readCapture = async (e) => {
+    const files = [...e.target.files];
+    e.target.value = '';
+    if (!files.length) return;
+    setReading(true);
+    try {
+      startDrafts(await readImages(files, trip));
+    } catch (err) {
+      toast(err.message);
+    }
+    setReading(false);
+  };
+  const readPasted = async () => {
+    setReading(true);
+    try {
+      startDrafts(await readText(raw, trip));
+    } catch (err) {
+      toast(err.message);
+    }
+    setReading(false);
+  };
+  const nextDraft = () => setDrafts((d) => d.slice(1));
+  const saveFiche = async (f) => {
+    const { id, hasFile, ...meta } = f;
+    if (id) await updateBooking(id, { ...meta, addedAt: meta.addedAt || new Date().toISOString() });
+    else await addBooking({ ...meta, title: meta.title || '' });
+    toast(`${ficheTitle(f)} enregistré`);
+    nextDraft();
     refresh();
+  };
+  const removeFiche = async (d) => {
+    if (await confirm('Supprimer cette réservation ?', ficheTitle(d), 'Supprimer')) {
+      await removeDoc(d.id);
+      refresh();
+    }
   };
 
   // Visionneuse plein écran (croix toujours visible, geste retour du téléphone pris en charge).
@@ -89,57 +131,54 @@ export default function VaultView() {
   if (!open)
     return html`<div class="lock" style="padding-top:30px">
       <div style="font-size:44px;color:var(--cyan)"><${Icon} name="lock" /></div>
-      <h2 class="title">Coffre-fort verrouillé</h2>
+      <h2 class="title">Réservations verrouillées</h2>
       ${bio ? html`<${Button} title="Ouvrir avec Face ID" icon="face-smile" onClick=${faceId} style="max-width:320px" />` : null}
       <div class="muted small mt">${bio ? 'ou saisissez votre code' : 'Saisissez votre code'}</div>
       <${PinPad} value=${pin} length=${len} onChange=${onPin} onBiometrics=${bio ? faceId : null} />
     </div>`;
 
-  const groups = [...KINDS, 'reservation'].map((k) => [k, docs.filter((d) => (d.kind || 'autre') === k)]).filter(([, l]) => l.length);
+  const fiches = docs.filter((d) => d.fiche).sort((a, b) => sortKey(a).localeCompare(sortKey(b)));
+  const files = docs.filter((d) => !d.fiche);
+  const groups = [...KINDS, 'reservation'].map((k) => [k, files.filter((d) => (d.kind || 'autre') === k)]).filter(([, l]) => l.length);
 
   return html`<div class="page">
-    <${SafetyBox} title="Sécurité des documents" icon="shield-halved">
+    <${SafetyBox} title="Sécurité des réservations" icon="shield-halved">
       ${sharedPath
-        ? html`<p><b>Coffre commun</b> : ce que l'un ajoute apparaît chez l'autre. Les fichiers sont chiffrés (AES-256) sur le téléphone avant d'être envoyés : seuls vos deux téléphones peuvent les lire, et ils restent disponibles hors-ligne.</p>`
-        : html`<p>Vos fichiers sont chiffrés (AES-256) et restent sur ce téléphone. Activez la synchronisation pour partager le coffre avec l'autre téléphone.</p>`}
+        ? html`<p><b>Réservations communes</b> : ce que l'un ajoute apparaît chez l'autre. Les fichiers sont chiffrés (AES-256) sur le téléphone avant d'être envoyés : seuls vos deux téléphones peuvent les lire, et ils restent disponibles hors-ligne.</p>`
+        : html`<p>Vos fichiers sont chiffrés (AES-256) et restent sur ce téléphone. Activez la synchronisation pour partager vos réservations avec l'autre téléphone.</p>`}
     </${SafetyBox}>
 
-    <${Subtitle}>Ajouter</${Subtitle}>
+    ${drafts.length
+      ? html`<${BookingForm} key=${`${draftTotal}-${drafts.length}-${drafts[0].id || ''}`} initial=${drafts[0]} step=${draftTotal > 1 ? `Réservation ${draftTotal - drafts.length + 1} / ${draftTotal} : vérifiez` : drafts[0].id ? null : 'Vérifiez et enregistrez'} onSave=${saveFiche} onCancel=${nextDraft} />`
+      : html`<${Card}>
+          <div class="bold">Ajouter une réservation</div>
+          <div class="muted xs mb">Vol, train ou hôtel : les détails s’affichent ici et s’ajoutent au planning en un geste.</div>
+          <div class="row">
+            <label class=${`btn sm accent grow ${reading ? 'disabled' : ''}`} style="margin:0">${reading ? html`<span class="spinner" style="width:16px;height:16px;margin:0;border-width:2px"></span>` : html`<${Icon} name="camera" />`}Capture<input type="file" accept="image/*" multiple hidden disabled=${reading} onChange=${readCapture} /></label>
+            <button class="btn sm grow" style="margin:0" onClick=${() => setParsing(!parsing)}><${Icon} name="paste" />Coller</button>
+            <button class="btn sm grow" style="margin:0" onClick=${() => startDrafts([emptyFiche('vol')])}><${Icon} name="pen" />Saisir</button>
+          </div>
+          ${!canReadImages() ? html`<div class="muted xs mt">Pour lire les captures, ajoutez une clé Gemini (gratuite) dans Réglages.</div>` : html`<div class="muted xs mt">La capture est lue par l’IA Gemini (Google), puis vous vérifiez avant d’enregistrer.</div>`}
+          ${parsing
+            ? html`<textarea class="input mt" style="min-height:110px" value=${raw} onInput=${(e) => setRaw(e.target.value)} placeholder="Collez l’email ou le texte de confirmation…"></textarea>
+                <${Button} title="Lire le texte" icon="wand-magic-sparkles" small disabled=${!raw} loading=${reading} onClick=${readPasted} />`
+            : null}
+        </${Card}>`}
+
+    ${fiches.length ? html`<${Subtitle}>Mes réservations</${Subtitle}>` : null}
+    ${fiches.map((d) => html`<${BookingCard} f=${d} trip=${trip} tripId=${tripId} onEdit=${() => (setDrafts([d]), setDraftTotal(1), scrollTo(0, 0))} onRemove=${() => removeFiche(d)} />`)}
+
+    <${Subtitle}>Billets et documents</${Subtitle}>
     <${Card}>
-      <input class="input" placeholder="Titre (ex. Vol aller EZY8541)" value=${title} onInput=${(e) => setTitle(e.target.value)} />
+      <input class="input" placeholder="Titre (ex. Carte d’embarquement aller)" value=${title} onInput=${(e) => setTitle(e.target.value)} />
       <div class="chips wrap mb">${KINDS.map((k) => html`<${Chip} label=${KIND_LABELS[k].label} icon=${KIND_LABELS[k].icon} active=${kind === k} onClick=${() => setKind(k)} />`)}</div>
       <div class="row">
         <label class="btn sm grow" style="margin:0"><${Icon} name="image" />Photo / QR<input type="file" accept="image/*" multiple hidden onChange=${importFile} /></label>
         <label class="btn sm grow" style="margin:0"><${Icon} name="file-pdf" />PDF<input type="file" accept="application/pdf,image/*" multiple hidden onChange=${importFile} /></label>
-        <button class="btn sm accent grow" style="margin:0" onClick=${() => setParsing(true)}><${Icon} name="wand-magic-sparkles" />Analyser</button>
       </div>
     </${Card}>
 
-    ${parsing
-      ? html`<${Card}>
-          <div class="bold mb">Collez le texte de votre email de confirmation</div>
-          <textarea class="input" style="min-height:120px" value=${raw} onInput=${(e) => setRaw(e.target.value)} placeholder="Votre référence de réservation : …"></textarea>
-          <${Button} title="Analyser" icon="wand-magic-sparkles" disabled=${!raw} onClick=${() => setParsed(parseBooking(raw))} />
-          ${parsed
-            ? html`<div class="mt">
-                ${[
-                  ['Type', KIND_LABELS[parsed.kind]?.label],
-                  ['Référence', parsed.reference],
-                  ['Vols', parsed.flights.join(', ')],
-                  ['Dates', parsed.dates.join(', ')],
-                  ['Heures', parsed.times.join(', ')],
-                  ['Montant', parsed.price],
-                ]
-                  .filter(([, v]) => v)
-                  .map(([k, v]) => html`<div class="row" style="padding:3px 0"><span class="muted" style="width:90px">${k}</span><span class="bold grow">${v}</span></div>`)}
-                <${Button} title="Enregistrer dans le coffre" icon="floppy-disk" variant="accent" onClick=${saveBooking} />
-              </div>`
-            : null}
-          <${Button} title="Fermer" variant="ghost" small onClick=${() => (setParsing(false), setParsed(null))} />
-        </${Card}>`
-      : null}
-
-    ${docs.length === 0 ? html`<${Empty} icon="folder-open" text="Aucun document pour l'instant." />` : null}
+    ${files.length === 0 ? html`<${Empty} icon="folder-open" text="Aucun document pour l'instant." />` : null}
     ${groups.map(
       ([k, list]) => html`<${Subtitle}>${KIND_LABELS[k].label}</${Subtitle}>
         ${list.map(
