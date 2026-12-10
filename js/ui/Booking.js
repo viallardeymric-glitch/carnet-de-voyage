@@ -83,9 +83,11 @@ export function BookingCard({ f, trip, tripId, onEdit, onRemove }) {
     if (target.field === 'lodging' && cur?.name && cur.name !== f.name && !(await confirm('Changer d’hébergement ?', `${cur.name} sera remplacé par ${f.name} pour ce voyage.`, 'Remplacer', false))) return;
     setBusy(true);
     try {
-      toast(await addToPlanning(f, trip, tripId));
+      const { message, later } = await addToPlanning(f, trip, tripId);
+      toast(message);
+      later?.then((m) => m && toast(m));
     } catch (e) {
-      toast(e.message);
+      toast(e.message || 'Impossible d’ajouter au planning.');
     }
     setBusy(false);
   };
@@ -130,7 +132,7 @@ export function BookingCard({ f, trip, tripId, onEdit, onRemove }) {
           <div class="muted xs">${target.field === 'lodging' ? 'Devient l’hébergement du voyage (carte, trajets, planning).' : target.field === 'arrival' ? 'Remplit l’arrivée du voyage et calcule le trajet jusqu’à l’hôtel.' : 'Remplit le départ du voyage et calcule quand quitter l’hôtel.'}</div>`}
     <div class="bactions">
       <button onClick=${onEdit}><${Icon} name="pen" /> Modifier</button>
-      ${planned ? html`<button onClick=${plan} disabled=${busy}><${Icon} name="rotate" /> Mettre à jour le planning</button>` : null}
+      ${planned ? html`<button onClick=${plan} disabled=${busy}><${Icon} name="rotate" cls=${busy ? 'fa-spin' : ''} /> ${busy ? 'Mise à jour…' : 'Mettre à jour le planning'}</button>` : null}
       <button class="danger" onClick=${onRemove}><${Icon} name="trash-can" /> Supprimer</button>
     </div>
   </${Card}>`;
