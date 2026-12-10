@@ -249,7 +249,20 @@ addEventListener('orientationchange', () => setTimeout(fitViewport, 300));
   }
   render(html`<${App} mode=${mode} />`, document.getElementById('app'));
   if ('serviceWorker' in navigator && location.protocol === 'https:') {
-    navigator.serviceWorker.register('./sw.js').catch(() => {});
+    navigator.serviceWorker
+      .register('./sw.js', { updateViaCache: 'none' })
+      .then((reg) => {
+        // Vérifie les mises à jour à chaque retour dans l'app ; la nouvelle version recharge l'app une fois.
+        document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && reg.update().catch(() => {}));
+      })
+      .catch(() => {});
+    let reloaded = false;
+    const hadController = !!navigator.serviceWorker.controller;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (!hadController || reloaded) return;
+      reloaded = true;
+      location.reload();
+    });
   }
 })();
 
