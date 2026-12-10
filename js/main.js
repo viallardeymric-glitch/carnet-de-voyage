@@ -34,7 +34,7 @@ import WalksView from './views/WalksView.js';
 const SCREENS = {
   carte: { view: MapView, title: (t) => t?.city?.name || 'Carte' },
   planning: { view: PlannerView, title: () => 'Planning' },
-  coffre: { view: VaultView, title: () => 'Coffre-fort' },
+  coffre: { view: VaultView, title: () => 'Réservations' },
   budget: { view: BudgetView, title: () => 'Budget' },
   plus: { view: MoreView, title: () => 'Plus' },
   lieu: { view: PlaceView, title: () => 'Lieu', sub: true },

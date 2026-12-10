@@ -57,7 +57,7 @@ export default function TripsView() {
     const vault = ls.get('vaultTrip', null) === t.id;
     const ok = await confirm(
       `Supprimer « ${t.name} » ?`,
-      `Le voyage disparaîtra des deux téléphones (planning, lieux, budget, journal).${vault ? ' Le coffre-fort, lui, est conservé.' : ''}`,
+      `Le voyage disparaîtra des deux téléphones (planning, lieux, budget, journal).${vault ? ' Les réservations, elles, sont conservées.' : ''}`,
       'Supprimer'
     );
     if (!ok) return;

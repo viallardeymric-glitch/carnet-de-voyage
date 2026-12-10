@@ -48,7 +48,7 @@ export default function PinSetupView() {
     return html`<div class="lock">
       <div style="font-size:54px;color:var(--cyan)"><i class="fa-solid fa-face-smile"></i></div>
       <h1 class="title">Activer Face ID ?</h1>
-      <p class="muted center">Pour déverrouiller l'app et le coffre-fort d'un regard. Le code PIN reste disponible.</p>
+      <p class="muted center">Pour déverrouiller l'app et les réservations d'un regard. Le code PIN reste disponible.</p>
       <${Button} title="Activer Face ID" icon="face-smile" onClick=${activate} />
       <${Button} title="Plus tard" variant="ghost" onClick=${pinChanged} />
     </div>`;

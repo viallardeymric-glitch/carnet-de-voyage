@@ -18,11 +18,11 @@ async function derive(pin, saltHex) {
 export const hasPin = () => !!ls.get('pin');
 
 // Quand verrouiller l'application (réglage propre à chaque téléphone) :
-//  'never' : jamais (le téléphone est déjà protégé) ; le coffre-fort, lui, demande toujours Face ID
+//  'never' : jamais (le téléphone est déjà protégé) ; le coffre-fort a son propre réglage (VAULT_LOCK_MODES)
 //  'start' : seulement à l'ouverture de l'app (pas au retour depuis l'arrière-plan)
 //  'auto'  : à l'ouverture et après plus d'une minute en arrière-plan
 export const LOCK_MODES = [
-  { id: 'never', label: 'Jamais', sub: 'Le téléphone est déjà protégé. Le coffre-fort demande toujours Face ID.' },
+  { id: 'never', label: 'Jamais', sub: 'Le téléphone est déjà protégé. Les réservations suivent leur propre réglage ci-dessous.' },
   { id: 'start', label: 'À l’ouverture', sub: 'Seulement quand l’app est relancée, pas en revenant de l’arrière-plan.' },
   { id: 'auto', label: 'Après 1 min', sub: 'À l’ouverture et après plus d’une minute en arrière-plan.' },
 ];
@@ -116,8 +116,27 @@ export function watchAutoLock(onLock) {
   return () => document.removeEventListener('visibilitychange', handler);
 }
 
-// Session déverrouillée : une fois l'app ouverte (Face ID ou code), le coffre ne redemande rien
-// tant que l'app ne s'est pas reverrouillée (plus d'une minute en arrière-plan).
+// Session déverrouillée : une fois l'app ouverte (Face ID ou code), ou une fois le coffre ouvert,
+// le coffre ne redemande rien tant que l'app n'a pas été relancée ou reverrouillée
+// (sauf réglage « Toujours »).
 let sessionOpen = false;
 export const markSession = (v) => (sessionOpen = v);
 export const sessionUnlocked = () => sessionOpen;
+
+// Quand le coffre-fort demande Face ID / le code (réglage propre à chaque téléphone).
+// Ce n'est qu'une porte d'écran : les documents restent chiffrés (AES-256) quel que soit le choix,
+// la clé était déjà conservée sur le téléphone et rien ne change de ce côté.
+export const VAULT_LOCK_MODES = [
+  { id: 'always', label: 'Toujours', sub: 'Face ID ou le code à chaque fois que vous ouvrez l’onglet Réservations.' },
+  { id: 'session', label: 'Une fois', sub: 'Une seule fois par ouverture de l’app (ou si l’app s’est reverrouillée).' },
+  { id: 'never', label: 'Jamais', sub: 'L’onglet s’ouvre directement : le code de votre téléphone suffit. Les documents restent chiffrés.' },
+];
+export const vaultLockMode = () => ls.get('vaultLockMode', 'never');
+export const setVaultLockMode = (m) => ls.set('vaultLockMode', m);
+// Le coffre peut-il s'ouvrir sans rien demander ?
+export function vaultOpenWithoutAsking() {
+  const m = vaultLockMode();
+  if (m === 'never' || !hasPin()) return true;
+  if (m === 'session') return sessionOpen;
+  return false;
+}

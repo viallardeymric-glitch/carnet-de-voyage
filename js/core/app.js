@@ -8,7 +8,7 @@ export const useApp = () => useContext(AppCtx);
 export const TABS = [
   { id: 'carte', label: 'Carte', icon: 'map-location-dot' },
   { id: 'planning', label: 'Planning', icon: 'calendar-days' },
-  { id: 'coffre', label: 'Coffre', icon: 'lock' },
+  { id: 'coffre', label: 'Résas', icon: 'suitcase-rolling' },
   { id: 'budget', label: 'Budget', icon: 'wallet' },
   { id: 'plus', label: 'Plus', icon: 'grip' },
 ];
