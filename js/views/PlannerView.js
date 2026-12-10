@@ -271,7 +271,6 @@ export default function PlannerView() {
             ${list.length > 1 ? html`<${Button} small variant="accent" icon="route" title="Optimiser" onClick=${optimize} />` : null}
           </div>
           ${sel === 1 ? html`<${TravelLeg} trip=${trip} tripId=${tripId} dir="arrivee" key="arr" />` : null}
-          ${sel === days.length ? html`<${TravelLeg} trip=${trip} tripId=${tripId} dir="depart" key="dep" />` : null}
           ${(() => {
             const a = toMin(trip.arrivalTime);
             const d = toMin(trip.departureTime);
@@ -289,9 +288,11 @@ export default function PlannerView() {
               <button onClick=${() => openAI(q)}><${Icon} name="wand-magic-sparkles" /> Ajuster avec l’IA</button></div>`;
           })()}
           ${list.length && start ? html`<div class="muted small mb">Boucle depuis l'hôtel : ${formatDistance(total)} à vol d'oiseau (≈ ${familyWalkMinutes(total)} min de marche).</div>` : null}
-          ${list.length
-            ? html`<${SafetyBox} title="Rythme doux" icon="mug-hot"><p>Gardez une pause repos de 14 h à 16 h (hôtel ou café calme) pour reprendre des forces. 2 à 3 lieux par jour suffisent.</p></${SafetyBox}>`
-            : null}`}
+          ${list.length && sel === days.length && toMin(trip.departureTime) != null && toMin(trip.departureTime) < 16 * 60
+            ? html`<${SafetyBox} title="Jour du départ" icon="suitcase-rolling"><p>Matinée tranquille près de l’hôtel, puis départ vers ${normTime(trip.departureTime)} (bagages récupérés avant). Le repos se fera dans le train et l’avion.</p></${SafetyBox}>`
+            : list.length
+              ? html`<${SafetyBox} title="Rythme doux" icon="mug-hot"><p>Gardez une pause repos de 14 h à 16 h (hôtel ou café calme) pour reprendre des forces. 2 à 3 lieux par jour suffisent.</p></${SafetyBox}>`
+              : null}`}
 
     ${list.length === 0
       ? html`<${Empty} icon=${sel ? 'calendar' : 'lightbulb'} text=${sel ? 'Rien de prévu ce jour-là. Ajoutez des lieux depuis la boîte à idées ou la carte.' : 'La boîte à idées est vide.'} />
@@ -338,6 +339,11 @@ export default function PlannerView() {
         </div>
       </${Card}>`;
     })}
+
+    ${sel && sel === days.length
+      ? html`<div class="subtitle" style="margin-top:14px">Fin du séjour${trip.departureTime ? ` · quitter l’hébergement vers ${normTime(trip.departureTime)}` : ''}</div>
+          <${TravelLeg} trip=${trip} tripId=${tripId} dir="depart" key="dep" />`
+      : null}
 
     ${adding
       ? html`<${Card}>
