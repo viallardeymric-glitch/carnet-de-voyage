@@ -1,7 +1,7 @@
 // Composants d'interface réutilisables.
 import { html, useState, useEffect } from '../../vendor/preact.js';
 import { setDialogHost, promptBox } from './dialogs.js';
-import { findPhoto, cachedPhoto } from '../lib/photos.js';
+import { findPhoto, cachedPhoto, verifiedPhoto } from '../lib/photos.js';
 import { categoryById } from '../data/categories.js';
 
 export const Icon = ({ name, style, cls = '' }) => html`<i class="fa-solid fa-${name} ${cls}" style=${style}></i>`;
@@ -95,6 +95,10 @@ export function Thumb({ place, city, size = 58 }) {
   }, [place?.osmId, place?.id, place?.name]);
   const box = `width:${size}px;height:${size}px;font-size:${Math.round(size * 0.38)}px;--c:${cat.color}`;
   return url && !broken
-    ? html`<img class="thumb" src=${url} alt="" loading="lazy" style=${box} onError=${() => setBroken(true)} />`
+    ? html`<img class="thumb" src=${url} alt="" loading="lazy" style=${box} onError=${() => {
+        // Photo refusée (clé Google, photo périmée…) : icône tout de suite, puis une autre source.
+        setBroken(true);
+        verifiedPhoto(place, { city }).then((u) => u && u !== url && (setUrl(u), setBroken(false)));
+      }} />`
     : html`<div class=${`thumb thumb-icon ${url === undefined ? 'loading' : ''}`} style=${box}><${Icon} name=${cat.icon} /></div>`;
 }

@@ -77,8 +77,14 @@ async function byName(lang, place, city, width) {
 }
 
 export const getGoogleKey = () => ls.get('googleKey', null);
+// Si les images Google ne s'affichent pas (clé restreinte, API non activée…), on passe aux photos
+// Wikipédia pendant 6 h au lieu d'afficher des cases noires.
+const GDOWN_MS = 6 * 3600 * 1000;
+const googleOk = () => Date.now() - (ls.get('gPhotoDown', 0) || 0) > GDOWN_MS;
+const isGoogle = (url) => typeof url === 'string' && url.includes('places.googleapis.com');
 export function setGoogleKey(k) {
   ls.set('googleKey', k || null);
+  ls.set('gPhotoDown', null);
   // On oublie les « pas de photo » pour retenter avec Google.
   for (let i = localStorage.length - 1; i >= 0; i--) {
     const k2 = localStorage.key(i);
@@ -147,7 +153,7 @@ async function resolve(place, city, width) {
   const t = place.tags || {};
   const steps = [];
   const gkey = getGoogleKey();
-  if (gkey) steps.push(() => fromGoogle(gkey, place, city, width));
+  if (gkey && googleOk()) steps.push(() => fromGoogle(gkey, place, city, width));
   if (t.wikidata) steps.push(() => fromWikidata(t.wikidata, width));
   if (t.wikipedia) steps.push(() => fromWikipediaTag(t.wikipedia, width));
   if (place.lat != null && place.name) {
@@ -184,12 +190,51 @@ export function photoKey(place) {
 }
 
 export function cachedPhoto(place, width = 240) {
-  const gk = place.gphoto && getGoogleKey();
-  if (gk) return `https://places.googleapis.com/v1/${place.gphoto}/media?maxWidthPx=${width * 2}&key=${encodeURIComponent(gk)}`;
+  const gk = place.gphoto && getGoogleKey() && googleOk() && !ls.get(`gphotoBad:${place.gphoto}`);
+  if (gk) return `https://places.googleapis.com/v1/${place.gphoto}/media?maxWidthPx=${width * 2}&key=${encodeURIComponent(getGoogleKey())}`;
   const hit = ls.get(`photo:${width}:${photoKey(place)}`);
   if (!hit) return undefined;
   if (!hit.url && Date.now() - hit.at > WEEK) return undefined; // on retentera plus tard
+  if (isGoogle(hit.url) && !googleOk()) return undefined;
   return hit.url;
+}
+
+// Vérifie qu'une image se charge vraiment (une clé refusée renvoie une erreur, pas une photo).
+export function imageLoads(url, ms = 15000) {
+  return new Promise((done) => {
+    const img = new Image();
+    const t = setTimeout(() => finish(false), ms);
+    function finish(ok) {
+      clearTimeout(t);
+      img.onload = img.onerror = null;
+      done(ok);
+    }
+    img.onload = () => finish(img.naturalWidth > 0);
+    img.onerror = () => finish(false);
+    img.src = url;
+  });
+}
+
+// Photo dont on a vérifié qu'elle s'affiche. Si elle ne se charge pas : photo Google périmée →
+// nouvelle recherche ; Google refusé → Wikipédia ; rien → null (l'appelant montre l'icône).
+export async function verifiedPhoto(place, { city, width = 240 } = {}) {
+  if (!place?.name) return null;
+  const key = `photo:${width}:${photoKey(place)}`;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    let url = cachedPhoto(place, width);
+    if (url === undefined) url = await findPhoto(place, { city, width }).catch(() => null);
+    if (!url) return null;
+    if (await imageLoads(url)) return url;
+    if (navigator.onLine === false) return null; // hors-ligne : on ne conclut rien
+    if (place.gphoto && url.includes(place.gphoto)) ls.set(`gphotoBad:${place.gphoto}`, Date.now());
+    else if (isGoogle(url)) ls.set('gPhotoDown', Date.now());
+    else {
+      ls.set(key, { url: null, at: Date.now() });
+      return null;
+    }
+    ls.set(key, null);
+  }
+  return null;
 }
 
 export function findPhoto(place, { city, width = 240 } = {}) {

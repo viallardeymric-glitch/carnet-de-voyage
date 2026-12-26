@@ -1,5 +1,5 @@
 // Service worker : l'app fonctionne hors-ligne (fichiers de l'app + fonds de carte déjà vus).
-const VERSION = 'cdv-v6.1.2';
+const VERSION = 'cdv-v6.1.3';
 const SHELL = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css',
   'icons/apple-touch-icon.png', 'icons/icon-192.png',
@@ -19,7 +19,7 @@ const SHELL = [
 ];
 const LAZY = ['vendor/firebase.js', 'vendor/opening_hours.js', 'vendor/pdfjs/pdf.min.mjs', 'vendor/pdfjs/pdf.worker.min.mjs'];
 const TILES = 'cdv-tiles';
-const IMGS = 'cdv-img';
+const IMGS = 'cdv-img2'; // nouveau nom : vide l'ancien cache, qui gardait des erreurs à la place des photos
 const MAX_TILES = 9000;
 
 self.addEventListener('install', (e) => {
@@ -82,13 +82,19 @@ self.addEventListener('fetch', (e) => {
       caches.open(IMGS).then(async (c) => {
         const hit = await c.match(e.request);
         if (hit) return hit;
+        // On ne garde que de vraies images : une réponse « opaque » peut être une erreur (clé Google
+        // refusée…) et resterait affichée en case noire même une fois la clé corrigée.
         try {
-          const res = await fetch(e.request);
-          if (res.ok || res.type === 'opaque') {
+          const res = await fetch(e.request.url, { mode: 'cors', credentials: 'omit' });
+          if (res.ok && /^image\//.test(res.headers.get('content-type') || '')) {
             c.put(e.request, res.clone());
             if (Math.random() < 0.05) trimCache(IMGS, 1500);
+            return res;
           }
-          return res;
+          if (!res.ok) return res; // erreur lisible (clé refusée…) : l'app passera à une autre source
+        } catch {}
+        try {
+          return await fetch(e.request);
         } catch {
           return new Response('', { status: 504 });
         }
