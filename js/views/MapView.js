@@ -12,7 +12,7 @@ import { fetchPlaces } from '../lib/places.js';
 import { nearbyGoogle, hasGoogle, searchPlaces, hotelsNear, PRICE } from '../lib/google.js';
 import { store } from '../core/store.js';
 import { searchAddress } from '../lib/places.js';
-import { cachedPhoto, findPhoto } from '../lib/photos.js';
+import { verifiedPhoto } from '../lib/photos.js';
 import TransitPanel, { LineBadge } from '../ui/TransitPanel.js';
 import { transitRoutes } from '../lib/transit.js';
 import { isOpenNow, loadOpeningHours } from '../lib/openNow.js';
@@ -426,9 +426,8 @@ export default function MapView() {
         const node = el(`mk-photo ${grp.every((x) => x.status === 'visited') ? 'done' : ''}`, `<span class="ph"><i class="fa-solid fa-${c.icon}"></i></span>${badge}${tm}`, `--c:${color}`);
         const ph = node.querySelector('.ph');
         const set = (url) => url && ((ph.style.backgroundImage = `url("${url}")`), ph.classList.add('has'));
-        const quick = cachedPhoto(p, 120);
-        if (quick) set(quick);
-        else findPhoto(p, { city: trip?.city?.name, width: 120 }).then(set).catch(() => {});
+        // La photo n'apparaît qu'une fois chargée : sinon on garde l'icône de la catégorie.
+        verifiedPhoto(p, { city: trip?.city?.name, width: 120 }).then(set).catch(() => {});
         // Toucher plusieurs fois : passe d'un passage à l'autre.
         let k = 0;
         return [node, p.lon, p.lat, () => setSel(grp[k++ % grp.length])];

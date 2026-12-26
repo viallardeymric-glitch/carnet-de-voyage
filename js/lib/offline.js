@@ -1,7 +1,7 @@
 // Préparer le voyage pour le hors-ligne : fonds de carte autour de l'hôtel et des lieux prévus,
 // photos et fiches Google des lieux. Le service worker garde tout ce qui est téléchargé ici.
 import { ls } from '../core/config.js';
-import { cachedPhoto, findPhoto } from './photos.js';
+import { verifiedPhoto } from './photos.js';
 import { placeDetails, hasGoogle } from './google.js';
 
 const STYLE = 'https://tiles.openfreemap.org/styles/liberty';
@@ -64,8 +64,9 @@ export async function prepareOffline(trip, places, onProgress) {
   // 2) Photos et fiches des lieux prévus
   for (const p of places) {
     jobs.push(async () => {
-      const url = cachedPhoto(p, 240) || (await findPhoto(p, { city, width: 240 }));
-      if (url) await fetch(url, { mode: 'no-cors' });
+      // Charger l'image la range dans le cache du téléphone (carte : 120 px, listes : 240 px).
+      await verifiedPhoto(p, { city, width: 120 });
+      await verifiedPhoto(p, { city, width: 240 });
     });
     if (hasGoogle()) jobs.push(() => placeDetails(p, city));
   }
